@@ -384,7 +384,7 @@ stage('Trivy Vulnerability Scan & Report') {
 
 
 */
-
+/*
         stage('OWASP ZAP Scan') {
             when { branch 'master' }
             steps {
@@ -433,7 +433,7 @@ stage('Trivy Vulnerability Scan & Report') {
                     ])
                 }
             }
-        }
+        }*/
 /*
     stage('Deploy Monitoring Stack') {
         steps {

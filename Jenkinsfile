@@ -197,17 +197,11 @@ stage('Trivy Vulnerability Scan & Report') {
         stage('Unit Tests & Coverage') {
             when { branch 'dev' }
             steps {
-                bat """
-                @echo off
-                set SERVICES=user-service product-service
+                bat 'mvn clean test jacoco:report -pl user-service'
+                bat 'mvn clean test jacoco:report -pl product-service'
 
-                for %%S in (%SERVICES%) do (
-                    echo Running tests and generating coverage for %%S...
-                    call mvn clean test jacoco:report -pl %%S
-                )
-                """
-
-                junit '**/target/surefire-reports/*.xml'
+                junit 'user-service/target/surefire-reports/*.xml'
+                junit 'product-service/target/surefire-reports/*.xml'
 
                 publishHTML(target: [
                     reportDir: 'user-service/target/site/jacoco',
@@ -222,6 +216,7 @@ stage('Trivy Vulnerability Scan & Report') {
                 ])
             }
         }
+
 
 /*
         stage('Levantar contenedores para pruebas') {

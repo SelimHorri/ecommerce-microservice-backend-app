@@ -192,8 +192,38 @@ stage('Trivy Vulnerability Scan & Report') {
                     }
                 }
             }
+
+        }*/
+        stage('Unit Tests & Coverage') {
+            when { branch 'dev' }
+            steps {
+                bat """
+                @echo off
+                set SERVICES=user-service product-service
+
+                for %%S in (%SERVICES%) do (
+                    echo Running tests and generating coverage for %%S...
+                    call mvn clean test jacoco:report -pl %%S
+                )
+                """
+
+                junit '**/target/surefire-reports/*.xml'
+
+                publishHTML(target: [
+                    reportDir: 'user-service/target/site/jacoco',
+                    reportFiles: 'index.html',
+                    reportName: 'Cobertura user-service'
+                ])
+
+                publishHTML(target: [
+                    reportDir: 'product-service/target/site/jacoco',
+                    reportFiles: 'index.html',
+                    reportName: 'Cobertura product-service'
+                ])
+            }
         }
-*/
+
+/*
         stage('Levantar contenedores para pruebas') {
                     //when {
                       //  anyOf {
@@ -264,6 +294,7 @@ stage('Trivy Vulnerability Scan & Report') {
                         }
                     }
                 }
+                */
 /*
         stage('Run Load Tests with Locust') {
             steps {

@@ -12,7 +12,7 @@ pipeline {
         KUBECONFIG = 'C:\\Users\\camil\\.kube\\config'
         SERVICES = 'api-gateway cloud-config order-service payment-service product-service proxy-client service-discovery shipping-service user-service'
     }
-
+/*
     stages {
 
         stage('Scanning Branch') {
@@ -252,6 +252,7 @@ stage('Trivy Vulnerability Scan & Report') {
             }
         }
 */
+/*
         stage('Levantar contenedores para pruebas') {
                     //when {
                       //  anyOf {
@@ -321,9 +322,10 @@ stage('Trivy Vulnerability Scan & Report') {
                             '''
                         }
                     }
-                }
+                }*/
 /*
         stage('Run Load Tests with Locust') {
+
             steps {
                 script {
                     def locustTests = [

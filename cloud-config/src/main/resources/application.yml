@@ -4,7 +4,7 @@ server:
 
 spring:
   zipkin:
-    base-url: ${SPRING_ZIPKIN_BASE_URL:http://localhost:9411/}
+    base-url: ${SPRING_ZIPKIN_BASE_URL:http://zipkin:9411/}
   application:
     name: CLOUD-CONFIG
   cloud:
@@ -14,6 +14,11 @@ spring:
           uri: https://github.com/SelimHorri/cloud-config-server
           clone-on-start: true
 
+eureka:
+  client:
+    service-url:
+      defaultZone: ${EUREKA_CLIENT_SERVICEURL_DEFAULTZONE:http://service-discovery-container:8761/eureka/}
+      
 resilience4j:
   circuitbreaker:
     instances:

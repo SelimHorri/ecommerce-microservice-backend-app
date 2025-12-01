@@ -1,0 +1,187 @@
+pipeline {
+    agent any
+    
+    tools {
+        maven 'Maven3'
+    }
+
+    environment {
+        DOCKER_NAME = "juanse201/"
+        IMAGE_TAG = "stage"
+        S1 = "order-service"
+        S2 = "user-service"
+        S3 = "payment-service"
+        S4 = "product-service"
+        S5 = "favourite-service"
+        S6 = "cloud-config"
+        S7 = "service-discovery"
+        S8 = "zipkin"
+    }
+
+    stages {
+
+        stage('Pre-Cleanup') {
+            steps {
+                sh '''
+                    kubectl delete -f k8/stage/user-service.yaml || true
+                    kubectl delete -f k8/stage/order-service.yaml || true
+                    kubectl delete -f k8/stage/payment-service.yaml || true
+                    kubectl delete -f k8/stage/product-service.yaml || true
+                    kubectl delete -f k8/stage/favourite-service.yaml || true
+                    kubectl delete -f k8/stage/cloud-config.yaml || true
+                    kubectl delete -f k8/stage/service-discovery.yaml || true
+                    kubectl delete -f k8/stage/zipkin.yaml || true
+                '''
+            }
+        }
+        // ... Checkout, Test, Build stages ...
+        
+        stage('check versions'){
+            steps {
+                 sh 'kubectl version'
+                 sh 'python3 --version || echo "Python not found"'
+                 sh 'which mvn || echo "Maven not found"'
+                 sh 'mvn --version || echo "Maven command failed"'
+                 sh '''
+                    echo "Current user: $(whoami)"
+                    echo "Groups: $(groups)"
+                    echo "Docker version (if accessible):"
+                    if docker info > /dev/null 2>&1; then
+                        docker version
+                        echo "Docker socket is accessible ✅"
+                    else
+                        echo "Docker socket is NOT accessible ❌"
+                    fi
+                '''
+            }
+        }
+
+        stage('Build & Push Image') {
+            steps {
+                withCredentials([usernamePassword(credentialsId: 'docker', usernameVariable: 'DOCKER_USER', passwordVariable: 'DOCKER_PASS')]) {
+                    sh '''
+                        echo "$DOCKER_PASS" | docker login -u "$DOCKER_USER" --password-stdin
+                        docker pull "${DOCKER_NAME}""${S1}:dev"
+                        docker pull "${DOCKER_NAME}""${S2}:dev"
+                        docker pull "${DOCKER_NAME}""${S3}:dev"
+                        docker pull "${DOCKER_NAME}""${S4}:dev"
+                        docker pull "${DOCKER_NAME}""${S5}:dev"
+                        docker pull "${DOCKER_NAME}""${S6}:dev"
+                        docker pull "${DOCKER_NAME}""${S7}:dev"
+                        docker logout
+                    '''
+                }
+            }
+        }
+
+        stage('Deploy Infrastructure Services') {
+            steps {
+                sh '''
+                    kubectl apply -f k8/stage/zipkin.yaml
+                    kubectl apply -f k8/stage/cloud-config.yaml
+                    kubectl apply -f k8/stage/service-discovery.yaml
+                    kubectl wait --for=condition=ready pod -l app=service-discovery --timeout=300s
+                    sleep 30  # Esperar a que Eureka esté completamente operativo
+                '''
+            }
+        }
+        
+        stage('Deploy Business Services') {
+            steps {
+                sh '''
+                    kubectl apply -f k8/stage/user-service.yaml
+                    kubectl apply -f k8/stage/product-service.yaml
+                    kubectl apply -f k8/stage/payment-service.yaml
+                    kubectl apply -f k8/stage/favourite-service.yaml
+                    kubectl apply -f k8/stage/order-service.yaml
+                    kubectl wait --for=condition=ready pod --all --timeout=300s
+                '''
+            }
+        }
+        
+        stage('Debug Eureka Registration') {
+            steps {
+                sh 'kubectl get pods'
+                sh 'kubectl get svc'
+                sh 'kubectl logs deployment/service-discovery || true'
+                sh 'kubectl logs deployment/order-service || true'
+                sh 'kubectl logs deployment/payment-service || true'
+            }
+        }
+
+        stage('Run E2E Tests') {
+            steps {
+                dir('globaltests') {
+                    sh 'mvn test -Dtest=OrderServiceE2ETest'
+                    sh 'mvn test -Dtest=UserServiceE2ETest'
+                    sh 'mvn test -Dtest=PaymentServiceE2ETest'
+                    sh 'mvn test -Dtest=ProductServiceE2ETest'
+                    sh 'mvn test -Dtest=FavouriteServiceE2ETest'
+                    sh 'mvn test -Dtest=CloudConfigE2ETest'
+                    sh 'mvn test -Dtest=SystemE2ESmokeTest'
+                }
+            }
+        }
+
+        stage ('Run Performance Tests') {
+            steps {
+                dir('globaltests/rendimiento') {
+                    sh '''
+                        # Make script executable
+                        chmod +x run_tests.sh
+                        
+                        # Run performance tests
+                        ./run_tests.sh
+                    '''
+                }
+            }
+        }
+
+        stage('Promote to Stage') {
+            steps {
+                withCredentials([usernamePassword(credentialsId: 'docker', usernameVariable: 'DOCKER_USER', passwordVariable: 'DOCKER_PASS')]) {
+                    sh '''
+                        docker pull "${DOCKER_NAME}""${S1}:dev"
+                        docker pull "${DOCKER_NAME}""${S2}:dev"
+                        docker pull "${DOCKER_NAME}""${S3}:dev"
+                        docker pull "${DOCKER_NAME}""${S4}:dev"
+                        docker pull "${DOCKER_NAME}""${S5}:dev"
+                        docker pull "${DOCKER_NAME}""${S6}:dev"
+                        docker pull "${DOCKER_NAME}""${S7}:dev"
+                        docker tag "${DOCKER_NAME}""${S1}:dev" juanse201/order-service-stage
+                        docker tag "${DOCKER_NAME}""${S2}:dev" juanse201/user-service-stage
+                        docker tag "${DOCKER_NAME}""${S3}:dev" juanse201/payment-service-stage
+                        docker tag "${DOCKER_NAME}""${S4}:dev" juanse201/product-service-stage
+                        docker tag "${DOCKER_NAME}""${S5}:dev" juanse201/favourite-service-stage
+                        docker tag "${DOCKER_NAME}""${S6}:dev" juanse201/cloud-config-stage
+                        docker tag "${DOCKER_NAME}""${S7}:dev" juanse201/service-discovery-stage
+                        echo "$DOCKER_PASS" | docker login -u "$DOCKER_USER" --password-stdin
+                        docker push juanse201/order-service-stage
+                        docker push juanse201/user-service-stage
+                        docker push juanse201/payment-service-stage
+                        docker push juanse201/product-service-stage
+                        docker push juanse201/favourite-service-stage
+                        docker push juanse201/cloud-config-stage
+                        docker push juanse201/service-discovery-stage
+                        docker logout
+                    '''
+                }
+            }
+        }
+
+        stage('Cleanup') {
+            steps {
+                sh '''
+                    kubectl delete -f k8/stage/user-service.yaml || true
+                    kubectl delete -f k8/stage/order-service.yaml || true
+                    kubectl delete -f k8/stage/payment-service.yaml || true
+                    kubectl delete -f k8/stage/product-service.yaml || true
+                    kubectl delete -f k8/stage/favourite-service.yaml || true
+                    kubectl delete -f k8/stage/cloud-config.yaml || true
+                    kubectl delete -f k8/stage/service-discovery.yaml || true
+                    kubectl delete -f k8/stage/zipkin.yaml || true
+                '''
+            }
+        }
+    }
+}

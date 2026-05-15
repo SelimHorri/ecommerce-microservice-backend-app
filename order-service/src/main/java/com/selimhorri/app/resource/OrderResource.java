@@ -80,9 +80,13 @@ public class OrderResource {
 		this.orderService.deleteById(Integer.parseInt(orderId));
 		return ResponseEntity.ok(true);
 	}
-	
-	
-	
+
+	@GetMapping("/summary")
+	public ResponseEntity<DtoCollectionResponse<OrderDto>> getOrderSummary() {
+		log.info("*** OrderDto Summary, resource; fetch order summary *");
+		return ResponseEntity.ok(new DtoCollectionResponse<>(this.orderService.findAll()));
+	}
+
 }
 
 
